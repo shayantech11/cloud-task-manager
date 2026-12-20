@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Categories{% endblock %}
+{% block breadcrumb %}Categories{% endblock %}
+{% block content %}
+<style>
+  .category-panel { overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--white); box-shadow: var(--shadow); }
+  .category-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; padding: 17px; border-bottom: 1px solid var(--line); background: #fbfcfa; }
+  .category-list { margin: 0; padding: 0; list-style: none; }
+  .category-row { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 13px 18px; border-bottom: 1px solid #edf0eb; }
+  .category-row:last-child { border-bottom: 0; }
+  .category-swatch { display: grid; flex: 0 0 38px; width: 38px; height: 38px; place-items: center; border-radius: 10px; background: var(--mint); color: var(--green); font-size: 15px; }
+  .category-row:nth-child(3n + 2) .category-swatch { background: #fff1d2; color: #8b6820; }
+  .category-row:nth-child(3n) .category-swatch { background: var(--orange-soft); color: var(--orange); }
+  .category-name { flex: 1; overflow-wrap: anywhere; font-size: 13px; font-weight: 700; }
+  .category-delete { min-height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #89928c; font-size: 10px; font-weight: 600; cursor: pointer; }
+  .category-delete:hover { border-color: #f1cbbd; background: #fff9f6; color: #b64f35; }
+  .category-empty { padding: 42px 20px; color: var(--muted); text-align: center; font-size: 12px; }
+  @media (max-width: 520px) { .category-form { grid-template-columns: 1fr; } }
+</style>
+<section class="page-heading"><div><p class="page-eyebrow">Organize your work</p><h1>Categories</h1><p class="page-subtitle">Group tasks into spaces that make sense to you.</p></div><span class="stat-card" style="min-height:54px;padding:10px 15px"><strong class="stat-value">{{ categories|length }}</strong><small class="stat-label" style="margin:0 0 0 8px">categories</small></span></section>
+<section class="category-panel" aria-label="Your categories">
+  <form class="category-form" method="post" action="{{ url_for('categories.add_category') }}"><input class="text-input" name="name" placeholder="Name a new category" aria-label="New category name" required><button class="primary-button" type="submit"><span class="button-plus">+</span> Add category</button></form>
+  <ul class="category-list">
+    {% for c in categories %}<li class="category-row"><span class="category-swatch">▦</span><span class="category-name">{{ c.name }}</span><form method="post" action="{{ url_for('categories.delete_category', category_id=c.id) }}"><button class="category-delete" type="submit">Delete</button></form></li>
+    {% else %}<li class="category-empty">No categories yet. Add one above to keep related tasks together.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

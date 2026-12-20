@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}My tasks{% endblock %}
+{% block breadcrumb %}My tasks{% endblock %}
+{% block content %}
+{% set completed_count = tasks|selectattr('done')|list|length %}
+{% set open_count = tasks|length - completed_count %}
+<section class="page-heading">
+  <div><p class="page-eyebrow">Your workspace</p><h1>My tasks</h1><p class="page-subtitle">A clear list makes room for good work.</p></div>
+  <a class="primary-button" href="#new-task"><span class="button-plus">+</span> Add a task</a>
+</section>
+<style>
+  .task-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 23px; }
+  .stat-card { display: flex; align-items: center; gap: 13px; min-height: 82px; padding: 15px 18px; border: 1px solid var(--line); border-radius: 9px; background: var(--white); }
+  .stat-icon { display: grid; flex: 0 0 38px; width: 38px; height: 38px; place-items: center; border-radius: 10px; background: var(--mint); color: var(--green); font-size: 17px; }
+  .stat-card:nth-child(2) .stat-icon { background: #fff1d2; color: #8b6820; }
+  .stat-card:nth-child(3) .stat-icon { background: var(--orange-soft); color: var(--orange); }
+  .stat-value { display: block; font-family: Manrope, sans-serif; font-size: 20px; font-weight: 800; line-height: 1; }
+  .stat-label { display: block; margin-top: 6px; color: var(--muted); font-size: 10px; }
+  .task-panel { overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--white); box-shadow: var(--shadow); }
+  .add-task-form { display: grid; grid-template-columns: minmax(150px, 1fr) 190px auto; gap: 9px; padding: 17px; border-bottom: 1px solid var(--line); background: #fbfcfa; }
+  .add-task-form .text-input, .add-task-form .select-input { min-height: 42px; background: var(--white); }
+  .add-task-form .primary-button { min-height: 42px; }
+  .filter-row { display: flex; align-items: center; gap: 7px; overflow-x: auto; padding: 13px 18px; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+  .filter-label { flex: 0 0 auto; margin-right: 4px; color: var(--muted); font-size: 10px; font-weight: 700; }
+  .filter-link { flex: 0 0 auto; padding: 7px 11px; border-radius: 6px; color: #66746d; font-size: 11px; font-weight: 600; }
+  .filter-link:hover, .filter-link.active { background: var(--mint); color: var(--green-deep); }
+  .task-list { margin: 0; padding: 0; list-style: none; }
+  .task-row { display: flex; align-items: center; gap: 13px; min-height: 69px; padding: 12px 18px; border-bottom: 1px solid #edf0eb; transition: background .15s ease; }
+  .task-row:last-child { border-bottom: 0; }
+  .task-row:hover { background: #fcfdfa; }
+  .task-check-form { display: flex; flex: 0 0 auto; }
+  .task-check { display: grid; width: 21px; height: 21px; place-items: center; padding: 0; border: 1.5px solid #c9d3ca; border-radius: 50%; background: white; color: white; font-size: 12px; cursor: pointer; }
+  .task-check:hover { border-color: var(--green); }
+  .task-check.is-done { border-color: var(--green); background: var(--green); }
+  .task-copy { min-width: 0; flex: 1; }
+  .task-title { overflow-wrap: anywhere; color: #2a3933; font-size: 13px; font-weight: 600; }
+  .task-title.done { color: #9aa49c; text-decoration: line-through; }
+  .task-category { display: inline-block; margin: 5px 5px 0 0; padding: 3px 7px; border-radius: 4px; background: #f2f4ef; color: #727d73; font-size: 9px; }
+  .task-actions { display: flex; align-items: center; gap: 6px; }
+  .task-action { min-height: 30px; padding: 0 9px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #79847d; font-size: 10px; font-weight: 600; cursor: pointer; }
+  .task-action:hover { border-color: var(--line); background: white; color: var(--ink); }
+  .task-action.delete:hover { border-color: #f1cbbd; color: #b64f35; }
+  .empty-state { padding: 42px 20px; text-align: center; }
+  .empty-mark { display: grid; width: 48px; height: 48px; margin: 0 auto 13px; place-items: center; border-radius: 15px; background: var(--mint); color: var(--green); font-size: 21px; }
+  .empty-state h2 { margin-bottom: 6px; font-size: 16px; }
+  .empty-state p { margin: 0; color: var(--muted); font-size: 12px; }
+  @media (max-width: 680px) { .task-stats { gap: 8px; } .stat-card { min-height: 72px; gap: 8px; padding: 11px; } .stat-icon { flex-basis: 31px; width: 31px; height: 31px; } .stat-value { font-size: 17px; } .stat-label { font-size: 9px; } }
+  @media (max-width: 540px) { .add-task-form { grid-template-columns: 1fr 1fr; } .add-task-form .text-input { grid-column: 1 / -1; } .add-task-form .primary-button { grid-column: 1 / -1; } .task-row { gap: 9px; padding: 12px; } .task-actions { gap: 1px; } .task-action { padding: 0 6px; } }
+</style>
+<section class="task-stats" aria-label="Task summary">
+  <div class="stat-card"><span class="stat-icon">☷</span><span><strong class="stat-value">{{ tasks|length }}</strong><small class="stat-label">Total tasks</small></span></div>
+  <div class="stat-card"><span class="stat-icon">◷</span><span><strong class="stat-value">{{ open_count }}</strong><small class="stat-label">Still to do</small></span></div>
+  <div class="stat-card"><span class="stat-icon">✓</span><span><strong class="stat-value">{{ completed_count }}</strong><small class="stat-label">Completed</small></span></div>
+</section>
+<section class="task-panel" aria-label="Task list">
+  <form class="add-task-form" id="new-task" method="post" action="{{ url_for('tasks.add_task') }}">
+    <input class="text-input" name="title" placeholder="What needs your attention?" aria-label="New task title" required>
+    <select class="select-input" name="category_id" aria-label="Choose a category">
+      <option value="">No category</option>
+      {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+    </select>
+    <button class="primary-button" type="submit"><span class="button-plus">+</span> Add task</button>
+  </form>
+  <nav class="filter-row" aria-label="Filter tasks">
+    <span class="filter-label">SHOW</span>
+    <a class="filter-link {{ 'active' if not request.args.get('category') else '' }}" href="{{ url_for('tasks.list_tasks') }}">Everything</a>
+    {% for c in categories %}<a class="filter-link {{ 'active' if request.args.get('category') == c.id|string else '' }}" href="{{ url_for('tasks.list_tasks', category=c.id) }}">{{ c.name }}</a>{% endfor %}
+  </nav>
+  <ul class="task-list">
+    {% for t in tasks %}
+    <li class="task-row">
+      <form class="task-check-form" method="post" action="{{ url_for('tasks.toggle_task', task_id=t.id) }}"><button class="task-check {{ 'is-done' if t.done else '' }}" type="submit" aria-label="{{ 'Undo' if t.done else 'Mark complete' }}" title="{{ 'Undo' if t.done else 'Mark complete' }}">{{ '✓' if t.done else '' }}</button></form>
+      <div class="task-copy"><span class="task-title {{ 'done' if t.done else '' }}">{{ t.title }}</span>{% if t.category %}<span class="task-category">[{{ t.category.name }}]</span>{% endif %}</div>
+      <div class="task-actions"><form method="post" action="{{ url_for('tasks.toggle_task', task_id=t.id) }}"><button class="task-action" type="submit">{{ 'Undo' if t.done else 'Done' }}</button></form><form method="post" action="{{ url_for('tasks.delete_task', task_id=t.id) }}"><button class="task-action delete" type="submit" aria-label="Delete {{ t.title }}">Delete</button></form></div>
+    </li>
+    {% else %}
+    <li class="empty-state"><span class="empty-mark">✳</span><h2>No tasks yet</h2><p>Add your first task above and start with one small step.</p></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}
