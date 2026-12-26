@@ -16,6 +16,7 @@ pipeline {
 
     environment {
         IMAGE_NAME = 'shayan8351/cloud-task-manager'
+        DOCKER_USERNAME = 'shayan8351'
         WEBAPP_NAME = 'shayan-task-manager'
         RESOURCE_GROUP = 'rg-task-manager'
         CONTAINER_NAME = 'main'
@@ -142,7 +143,7 @@ pipeline {
 
         // ========================================
         // STAGE 6: DOCKER HUB IMAGE PUBLISHING
-        // UPDATED POWERSHELL ENCODING
+        // USING NEW SECRET TEXT CREDENTIAL
         // ========================================
 
         stage('6. Image Publishing') {
@@ -150,38 +151,30 @@ pipeline {
                 echo 'Publishing Docker image to Docker Hub'
 
                 withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub-credentials',
-                        usernameVariable: 'DOCKER_USER',
-                        passwordVariable: 'DOCKER_TOKEN'
+                    string(
+                        credentialsId: 'dockerhub-token-v2',
+                        variable: 'DOCKERHUB_PAT'
                     )
                 ]) {
                     powershell '''
                         $ErrorActionPreference = "Stop"
 
-                        # Use UTF-8 encoding without BOM
                         $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
-                        # Read Jenkins credentials
-                        $username = $env:DOCKER_USER.Trim()
-                        $token = $env:DOCKER_TOKEN.Trim()
-
-                        # Prepare Docker image name
+                        $username = $env:DOCKER_USERNAME
+                        $token = $env:DOCKERHUB_PAT
                         $image = "$($env:IMAGE_NAME):$($env:IMAGE_TAG)"
 
-                        # Validate credentials
-                        if ($username -ne "shayan8351") {
-                            throw "Incorrect Docker Hub username"
-                        }
-
                         if ([string]::IsNullOrWhiteSpace($token)) {
-                            throw "Docker Hub token is empty"
+                            throw "Docker Hub token is missing"
                         }
 
-                        Write-Host "Docker credentials loaded successfully"
-                        Write-Host "Logging into Docker Hub..."
+                        $token = $token.Trim()
 
-                        # Authenticate securely
+                        Write-Host "Docker Hub credential loaded"
+                        Write-Host "Username: $username"
+                        Write-Host "Authenticating with Docker Hub..."
+
                         $token | docker login `
                             --username $username `
                             --password-stdin
@@ -192,7 +185,6 @@ pipeline {
 
                         Write-Host "Docker Hub login successful"
 
-                        # Push Docker image
                         Write-Host "Pushing Docker image: $image"
 
                         docker push $image
@@ -251,7 +243,6 @@ pipeline {
 
                             Write-Host "Azure login successful"
 
-                            # Select Azure subscription
                             az account set `
                                 --subscription $env:AZURE_SUBSCRIPTION_ID
 
@@ -261,12 +252,10 @@ pipeline {
 
                             Write-Host "Azure subscription selected"
 
-                            # Prepare Docker image
                             $image = "docker.io/$($env:IMAGE_NAME):$($env:IMAGE_TAG)"
 
                             Write-Host "Deploying image: $image"
 
-                            # Update Azure App Service container
                             az webapp sitecontainers update `
                                 --name $env:WEBAPP_NAME `
                                 --resource-group $env:RESOURCE_GROUP `
@@ -280,7 +269,6 @@ pipeline {
 
                             Write-Host "Azure deployment command successful"
 
-                            # Retrieve Azure application hostname
                             $hostname = az webapp show `
                                 --name $env:WEBAPP_NAME `
                                 --resource-group $env:RESOURCE_GROUP `
@@ -299,7 +287,6 @@ pipeline {
                             Write-Host "Application URL: https://$hostname"
                         }
                         finally {
-                            # Remove temporary Azure authentication data
                             Remove-Item $env:AZURE_CONFIG_DIR `
                                 -Recurse `
                                 -Force `
@@ -322,6 +309,7 @@ pipeline {
                     $ErrorActionPreference = "Stop"
 
                     $hostname = (Get-Content azure-hostname.txt -Raw).Trim()
+
                     $url = "https://$hostname/health"
 
                     Write-Host "Waiting for Azure application to start..."
@@ -379,6 +367,9 @@ pipeline {
             echo '========================================'
             echo 'CI/CD PIPELINE COMPLETED SUCCESSFULLY'
             echo '========================================'
+            echo 'Source code checked out successfully'
+            echo 'Dependencies installed successfully'
+            echo 'Application build successful'
             echo 'All automated tests passed'
             echo 'Docker image built successfully'
             echo 'Docker image published successfully'
