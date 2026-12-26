@@ -25,6 +25,7 @@ pipeline {
 
     stages {
 
+        // STAGE 1: CHECKOUT
         stage('1. Checkout') {
             steps {
                 echo 'Checking out source code from GitHub'
@@ -35,12 +36,18 @@ pipeline {
                 bat '''
                     @echo off
                     git log -1 --oneline
+                    if errorlevel 1 exit /b 1
+
                     docker --version
+                    if errorlevel 1 exit /b 1
+
                     call az version
+                    if errorlevel 1 exit /b 1
                 '''
             }
         }
 
+        // STAGE 2: DEPENDENCY INSTALLATION
         stage('2. Dependency Installation') {
             steps {
                 echo 'Installing Python dependencies'
@@ -62,15 +69,21 @@ pipeline {
                     }
 
                     docker exec $env:TEST_CONTAINER `
-                        python -m pip install -r requirements.txt
+                        python -m pip install `
+                        --disable-pip-version-check `
+                        --root-user-action=ignore `
+                        -r requirements.txt
 
                     if ($LASTEXITCODE -ne 0) {
                         throw "Dependency installation failed"
                     }
+
+                    Write-Host "Dependencies installed successfully"
                 '''
             }
         }
 
+        // STAGE 3: BUILD
         stage('3. Build') {
             steps {
                 echo 'Validating Flask application'
@@ -82,9 +95,10 @@ pipeline {
             }
         }
 
+        // STAGE 4: AUTOMATED TESTING
         stage('4. Automated Tests') {
             steps {
-                echo 'Running automated tests'
+                echo 'Running automated tests using pytest'
 
                 bat '''
                     @echo off
@@ -93,6 +107,7 @@ pipeline {
             }
         }
 
+        // STAGE 5: DOCKER BUILD
         stage('5. Docker Build') {
             steps {
                 echo 'Building Docker image'
@@ -101,12 +116,15 @@ pipeline {
                     @echo off
                     docker build -t %IMAGE_NAME%:%IMAGE_TAG% .
                 '''
+
+                echo 'Docker image built successfully'
             }
         }
 
+        // STAGE 6: DOCKER HUB IMAGE PUBLISHING
         stage('6. Image Publishing') {
             steps {
-                echo 'Publishing image to Docker Hub'
+                echo 'Publishing Docker image to Docker Hub'
 
                 withCredentials([
                     usernamePassword(
@@ -118,33 +136,41 @@ pipeline {
                     powershell '''
                         $ErrorActionPreference = "Stop"
 
-                        $config = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
-                        New-Item -ItemType Directory -Path $config | Out-Null
+                        $username = $env:DOCKER_USER.Trim()
+                        $token = $env:DOCKER_TOKEN.Trim()
+                        $image = "$($env:IMAGE_NAME):$($env:IMAGE_TAG)"
 
-                        try {
-                            $env:DOCKER_TOKEN | docker --config $config login `
-                                --username $env:DOCKER_USER `
-                                --password-stdin
-
-                            if ($LASTEXITCODE -ne 0) {
-                                throw "Docker Hub login failed"
-                            }
-
-                            docker --config $config push "$($env:IMAGE_NAME):$($env:IMAGE_TAG)"
-
-                            if ($LASTEXITCODE -ne 0) {
-                                throw "Docker image push failed"
-                            }
+                        if ($username -ne "shayan8351" -or !$token) {
+                            throw "Check Jenkins Docker credentials"
                         }
-                        finally {
-                            docker --config $config logout | Out-Null
-                            Remove-Item $config -Recurse -Force -ErrorAction SilentlyContinue
+
+                        Write-Host "Logging into Docker Hub..."
+
+                        $token | docker login `
+                            --username $username `
+                            --password-stdin
+
+                        if ($LASTEXITCODE -ne 0) {
+                            throw "Docker Hub authentication failed"
                         }
+
+                        Write-Host "Docker login successful"
+
+                        Write-Host "Pushing Docker image: $image"
+
+                        docker push $image
+
+                        if ($LASTEXITCODE -ne 0) {
+                            throw "Docker image push failed"
+                        }
+
+                        Write-Host "Docker image published successfully"
                     '''
                 }
             }
         }
 
+        // STAGE 7: DEPLOYMENT TO MICROSOFT AZURE
         stage('7. Deploy to Azure') {
             steps {
                 echo 'Deploying application to Azure App Service'
@@ -167,9 +193,12 @@ pipeline {
                     powershell '''
                         $ErrorActionPreference = "Stop"
 
-                        $env:AZURE_CONFIG_DIR = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+                        $env:AZURE_CONFIG_DIR = Join-Path `
+                            $env:TEMP ([guid]::NewGuid().ToString())
 
                         try {
+                            Write-Host "Authenticating with Microsoft Azure..."
+
                             az login --service-principal `
                                 --username $env:AZURE_CLIENT_ID `
                                 --password $env:AZURE_CLIENT_SECRET `
@@ -180,13 +209,18 @@ pipeline {
                                 throw "Azure authentication failed"
                             }
 
-                            az account set --subscription $env:AZURE_SUBSCRIPTION_ID
+                            Write-Host "Azure login successful"
+
+                            az account set `
+                                --subscription $env:AZURE_SUBSCRIPTION_ID
 
                             if ($LASTEXITCODE -ne 0) {
-                                throw "Subscription selection failed"
+                                throw "Azure subscription selection failed"
                             }
 
                             $image = "docker.io/$($env:IMAGE_NAME):$($env:IMAGE_TAG)"
+
+                            Write-Host "Deploying image: $image"
 
                             az webapp sitecontainers update `
                                 --name $env:WEBAPP_NAME `
@@ -199,6 +233,8 @@ pipeline {
                                 throw "Azure deployment failed"
                             }
 
+                            Write-Host "Azure deployment command successful"
+
                             $hostname = az webapp show `
                                 --name $env:WEBAPP_NAME `
                                 --resource-group $env:RESOURCE_GROUP `
@@ -209,33 +245,43 @@ pipeline {
                                 throw "Cannot retrieve Azure hostname"
                             }
 
-                            Set-Content -Path azure-hostname.txt `
-                                -Value $hostname -Encoding ASCII
+                            Set-Content `
+                                -Path azure-hostname.txt `
+                                -Value $hostname `
+                                -Encoding ASCII
 
-                            Write-Host "Azure deployment command successful"
+                            Write-Host "Application URL: https://$hostname"
                         }
                         finally {
                             Remove-Item $env:AZURE_CONFIG_DIR `
-                                -Recurse -Force -ErrorAction SilentlyContinue
+                                -Recurse `
+                                -Force `
+                                -ErrorAction SilentlyContinue
                         }
                     '''
                 }
             }
         }
 
+        // STAGE 8: DEPLOYMENT VERIFICATION
         stage('8. Verification') {
             steps {
-                echo 'Verifying application health'
+                echo 'Verifying Azure application health'
 
                 powershell '''
+                    $ErrorActionPreference = "Stop"
+
                     $hostname = (Get-Content azure-hostname.txt -Raw).Trim()
                     $url = "https://$hostname/health"
 
-                    Write-Host "Checking $url"
+                    Write-Host "Waiting for Azure application to start..."
 
                     Start-Sleep -Seconds 30
 
                     for ($i = 1; $i -le 20; $i++) {
+
+                        Write-Host "Health check attempt $i of 20"
+
                         try {
                             $response = Invoke-RestMethod `
                                 -Uri $url `
@@ -243,16 +289,18 @@ pipeline {
                                 -ErrorAction Stop
 
                             if ($response.status -eq "ok") {
-                                Write-Host "Application is healthy"
+
+                                Write-Host "Application health check passed"
                                 Write-Host "Website: https://$hostname"
+                                Write-Host "Application is running successfully"
+
                                 exit 0
                             }
                         }
                         catch {
-                            Write-Host "Application is starting"
+                            Write-Host "Application is starting. Retrying..."
                         }
 
-                        Write-Host "Health check attempt $i of 20"
                         Start-Sleep -Seconds 10
                     }
 
@@ -262,8 +310,11 @@ pipeline {
         }
     }
 
+    // POST-BUILD ACTIONS
     post {
         always {
+            echo 'Cleaning up temporary test container'
+
             bat '''
                 @echo off
                 docker rm -f %TEST_CONTAINER% >nul 2>&1
@@ -272,13 +323,22 @@ pipeline {
         }
 
         success {
-            echo 'CI/CD pipeline completed successfully!'
+            echo '========================================'
+            echo 'CI/CD PIPELINE COMPLETED SUCCESSFULLY'
+            echo '========================================'
+            echo 'All automated tests passed'
+            echo 'Docker image published successfully'
             echo "Docker image: ${IMAGE_NAME}:${IMAGE_TAG}"
-            echo 'Azure application health check passed!'
+            echo "Azure Web App: ${WEBAPP_NAME}"
+            echo 'Azure application health check passed'
+            echo '========================================'
         }
 
         failure {
-            echo 'Pipeline failed. Check Console Output for details.'
+            echo '========================================'
+            echo 'CI/CD PIPELINE FAILED'
+            echo 'Check Console Output for error details'
+            echo '========================================'
         }
     }
 }
