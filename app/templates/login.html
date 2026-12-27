@@ -1,13 +1,80 @@
 {% extends "base.html" %}
 {% block title %}Log in{% endblock %}
+
 {% block content %}
+
 <p class="page-eyebrow">Welcome back</p>
 <h2>Log in</h2>
 <p class="guest-intro">Pick up right where you left off.</p>
+
 <form class="auth-form" method="post">
-  <label><span class="field-label">Username</span><input class="text-input" name="username" placeholder="Your username" autocomplete="username" required></label>
-  <label><span class="field-label">Password</span><input class="text-input" name="password" type="password" placeholder="Your password" autocomplete="current-password" required></label>
-  <button class="primary-button" type="submit">Log in <span aria-hidden="true">→</span></button>
+
+  <label>
+    <span class="field-label">Username</span>
+    <input class="text-input"
+           name="username"
+           placeholder="Your username"
+           autocomplete="username"
+           required>
+  </label>
+
+  <div>
+    <label class="field-label" for="password">Password</label>
+
+    <div style="position: relative; margin-top: 8px;">
+      <input class="text-input"
+             id="password"
+             name="password"
+             type="password"
+             placeholder="Your password"
+             autocomplete="current-password"
+             style="width: 100%; padding-right: 80px; box-sizing: border-box;"
+             required>
+
+      <button type="button"
+              id="togglePassword"
+              aria-controls="password"
+              aria-label="Show password"
+              style="position: absolute;
+                     right: 15px;
+                     top: 50%;
+                     transform: translateY(-50%);
+                     background: transparent;
+                     border: none;
+                     color: #2f6656;
+                     font-size: 14px;
+                     font-weight: 600;
+                     cursor: pointer;">
+        Show
+      </button>
+    </div>
+  </div>
+
+  <button class="primary-button" type="submit">
+    Log in <span aria-hidden="true">→</span>
+  </button>
+
 </form>
-<p class="auth-switch">New to Goodlist? <a href="{{ url_for('auth.register') }}">Create an account</a></p>
+
+<p class="auth-switch">
+  New to Goodlist?
+  <a href="{{ url_for('auth.register') }}">Create an account</a>
+</p>
+
+<script>
+  const passwordField = document.getElementById("password");
+  const toggleButton = document.getElementById("togglePassword");
+
+  toggleButton.addEventListener("click", function () {
+    const isHidden = passwordField.type === "password";
+
+    passwordField.type = isHidden ? "text" : "password";
+    toggleButton.textContent = isHidden ? "Hide" : "Show";
+    toggleButton.setAttribute(
+      "aria-label",
+      isHidden ? "Hide password" : "Show password"
+    );
+  });
+</script>
+
 {% endblock %}
