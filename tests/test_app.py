@@ -27,7 +27,7 @@ def register_and_login(client, username="alice", password="secret123"):
 
 def test_health_endpoint(client):
     response = client.get("/health")
-    assert response.status_code == 500  # Intentional failure for CI/CD demonstration
+    assert response.status_code == 200
     assert response.get_json()["status"] == "ok"
 
 
@@ -63,6 +63,7 @@ def test_add_and_complete_task(client):
 def test_delete_task(client):
     register_and_login(client)
     client.post("/tasks/add", data={"title": "Temporary task"})
+    client.post("/tasks/1/delete")
     page = client.get("/tasks")
     assert b"Temporary task" not in page.data
 
@@ -70,7 +71,6 @@ def test_delete_task(client):
 def test_category_assigned_to_task(client):
     register_and_login(client)
     client.post("/categories/add", data={"name": "Study"})
-    page = client.get("/tasks")
     client.post("/tasks/add", data={"title": "Read chapter 3", "category_id": "1"})
     page = client.get("/tasks")
     assert b"Read chapter 3" in page.data
